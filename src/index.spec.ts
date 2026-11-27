@@ -25,7 +25,6 @@ test("activate PayBack coupons", async ({ page }) => {
       await loginPage.login(userEmailOrId, userPassword);
     },
     couponPage,
-    telegram,
     batchLimit: BATCH_LIMIT,
   });
 });

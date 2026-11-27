@@ -53,14 +53,7 @@ If you don't need to watch it, leave the window open but untouched — **closing
 
 ### Telegram notifications
 
-Optional — skipped silently when `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID` are unset. Messages sent:
-
-- **Success:** `N Coupons aktiviert.` (plus `Alle Coupons sind jetzt aktiviert.` when no coupons are left).
-- **Nothing activated although coupons were available:** a warning with the number of available coupons.
-- **Turnstile needs a manual solve:** a prompt to solve the checkbox in the browser window.
-- **Error:** the (truncated) error message, plus `Bis dahin N Coupons aktiviert.` if some coupons were already activated before the failure.
-
-Nothing is sent when there were no coupons to activate. After every notification the bot also deletes any messages sent to it from chat IDs other than `TELEGRAM_CHAT_ID`.
+Optional — skipped silently when `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID` are unset. The activator itself sends only one message: a prompt to solve the Turnstile checkbox manually in the browser window. Result and error notifications are the job of whatever schedules the run (e.g. a cron wrapper that counts the `Coupon N aktiviert` log lines). After every notification the bot also deletes any messages sent to it from chat IDs other than `TELEGRAM_CHAT_ID`.
 
 ### Debugging
 
