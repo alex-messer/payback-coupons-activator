@@ -30,16 +30,16 @@
     "smoke": "node --env-file=.env node_modules/@playwright/test/cli.js test src/__smoke__",
     "smoke:headed": "node --env-file=.env node_modules/@playwright/test/cli.js test src/__smoke__ --headed",
     "test": "playwright test src/__tests__",
-    "check:eslint": "eslint src",
+    "check:oxlint": "oxlint --deny-warnings src scripts",
     "check:prettier": "prettier src --check",
-    "lint:eslint": "eslint --fix src",
+    "lint:oxlint": "oxlint --fix src scripts",
     "lint:prettier": "prettier --write src",
     "prepare": "husky"
   },
   "lint-staged": {
     "*.{js,mjs,ts}": [
       "prettier --write",
-      "eslint --fix"
+      "oxlint --fix --deny-warnings"
     ],
     "*.{html,css,less,sass,md}": [
       "prettier --write"
@@ -48,23 +48,20 @@
   "devDependencies": {
     "@commitlint/cli": "^21.2.3",
     "@commitlint/config-conventional": "^21.2.3",
-    "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.63.0",
-    "eslint": "^10.11.0",
     "husky": "^9.1.7",
     "lint-staged": "^17.6.0",
+    "oxlint": "^1.95.0",
     "playwright": "^1.63.0",
     "prettier": "^3.9.9",
     "recaptcha-solver": "^0.3.0",
-    "typescript": "^6.0.3",
-    "typescript-eslint": "^8.71.0"
+    "typescript": "^6.0.3"
   },
   "dependencies": {
     "patchright": "^1.63.0"
   },
   "overrides": {
     "follow-redirects": "1.16.1",
-    "fast-uri": "3.1.9",
-    "brace-expansion": "5.0.12"
+    "fast-uri": "3.1.9"
   }
 }

@@ -70,9 +70,9 @@ An older reCAPTCHA v2 audio solver ([`recaptcha-solver`](https://www.npmjs.com/p
 ## Development
 
 ```sh
-npm run check:eslint     # lint
+npm run check:oxlint     # lint
 npm run check:prettier   # format check
-npm run lint:eslint      # lint + autofix
+npm run lint:oxlint      # lint + autofix
 npm run lint:prettier    # format write
 npm run smoke            # smoke tests in src/__smoke__/ (browser fixture stealth check, captcha toolchain)
 npm run smoke:headed
@@ -80,7 +80,7 @@ npm run smoke:headed
 
 Smoke tests are not part of the regular run. The stealth test visits `bot.sannysoft.com` and needs network access; the captcha test needs `ffmpeg` (see above). Failed runs leave a Playwright trace and screenshot in `test-results/` and an HTML report in `playwright-report/`.
 
-Husky runs `lint-staged` on commit and `commitlint` on the message, so commits must follow [Conventional Commits](https://www.conventionalcommits.org/). The GitHub Actions workflow (`.github/workflows/playwright.yml`) runs ESLint and Prettier on pushes and pull requests to `main`; it does not run the coupon activation or the smoke tests.
+Husky runs `lint-staged` on commit and `commitlint` on the message, so commits must follow [Conventional Commits](https://www.conventionalcommits.org/). The GitHub Actions workflow (`.github/workflows/playwright.yml`) runs Oxlint and Prettier on pushes and pull requests to `main`; it does not run the coupon activation or the smoke tests.
 
 ## Contributing
 

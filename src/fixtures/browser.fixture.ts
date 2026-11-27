@@ -11,7 +11,7 @@ const PROFILE_DIR = join(homedir(), ".payback-coupons-activator", "chrome-profil
 // Patchright closes the CDP leak Cloudflare uses to flag bots. Don't add
 // userAgent/args/init-scripts below — each reintroduces a detectable signal.
 export const test = base.extend<{ context: BrowserContext }>({
-  // eslint-disable-next-line no-empty-pattern
+  // oxlint-disable-next-line no-empty-pattern
   context: async ({}, use) => {
     await mkdir(PROFILE_DIR, { recursive: true });
     const context = await chromium.launchPersistentContext(PROFILE_DIR, {

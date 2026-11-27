@@ -4,7 +4,7 @@ import { chromium, test as base, type Browser, type Page } from "@playwright/tes
 // Use mockHosts() to serve every https request from the test itself, so no test ever reaches payback.de or Cloudflare.
 export const test = base.extend<object, { browser: Browser }>({
   browser: [
-    // eslint-disable-next-line no-empty-pattern
+    // oxlint-disable-next-line no-empty-pattern
     async ({}, use) => {
       const browser = await chromium.launch({ channel: "chrome", headless: true });
       await use(browser);

@@ -14,7 +14,7 @@ jobs:
           node-version: 24
       - name: Install dependencies
         run: npm ci --ignore-scripts
-      - name: ESLint
-        run: npm run check:eslint
+      - name: Oxlint
+        run: npm run check:oxlint
       - name: Prettier
         run: npm run check:prettier

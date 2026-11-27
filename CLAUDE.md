@@ -20,9 +20,9 @@ npm run smoke                           # Run all smoke tests in src/__smoke__/
 npm run smoke:headed
 node --env-file=.env node_modules/@playwright/test/cli.js test src/__smoke__/stealth.spec.ts   # Single smoke test
 
-npm run check:eslint                    # Lint
+npm run check:oxlint                    # Lint
 npm run check:prettier                  # Format check
-npm run lint:eslint                     # Lint + autofix
+npm run lint:oxlint                     # Lint + autofix
 npm run lint:prettier                   # Format write
 ```
 
@@ -49,7 +49,7 @@ The orchestrating test (`src/index.spec.ts`) calls `runActivation()` (`src/servi
 
 ## Style
 
-- TypeScript, ESM. ESLint: 2-space indent, double quotes, semicolons, unix line endings. Prettier: 120-col print width, trailing commas everywhere, no single quotes.
+- TypeScript, ESM. Oxlint (default `correctness` rules, no config file) for linting; Prettier owns all formatting: 2-space indent, double quotes, semicolons, LF, 120-col print width, trailing commas everywhere, no single quotes.
 - Test files end in `.spec.ts`. Smoke tests live in `src/__smoke__/` so they're reachable via `npm run smoke` without dragging them into the production run.
 - Selectors are colocated as `const Selectors = { ... } as const` at the top of each page object.
 
@@ -57,13 +57,13 @@ The orchestrating test (`src/index.spec.ts`) calls `runActivation()` (`src/servi
 
 - `npm install` triggers a `recaptcha-solver` postinstall that downloads a ~70 MB Vosk model. Slow networks may need a retry; verify with `npm run smoke -- src/__smoke__/captcha.spec.ts`.
 - **Patchright requires real Google Chrome** (`channel: "chrome"`) — install it with `npx patchright install --with-deps chrome`. It runs **headful** for full stealth, so the machine needs a display — a real X/Wayland session, WSLg on WSL2, or a virtual one such as `Xvfb`.
-- Local browser runs on WSL Ubuntu 20.04 are unreliable (old system libs). On other Linux setups, ensure the system libs Chrome needs are present (the `--with-deps` install flag handles this on supported distros). TypeScript/ESLint/Prettier are unaffected either way.
+- Local browser runs on WSL Ubuntu 20.04 are unreliable (old system libs). On other Linux setups, ensure the system libs Chrome needs are present (the `--with-deps` install flag handles this on supported distros). TypeScript/Oxlint/Prettier are unaffected either way.
 - The Turnstile flow normally succeeds via the **auto-issued token** (Patchright's CDP-leak fix); the managed click in `turnstile.service.ts` is only a fallback. If Cloudflare ever scores the session as a bot, `solveIfPresent()` returns `false`, the user is notified via Telegram and gets `CAPTCHA_TIMEOUT` (2 min) to solve it manually; only if no token appears then, `login.page.ts` throws the German error `"Cloudflare Turnstile konnte nicht gelöst werden — die Session wurde von Cloudflare als Bot eingestuft."`.
 - `coupon.page.ts` reloads the page every 50 activations (`RELOAD_EVERY`) because PayBack throttles or stops rendering new coupons after many clicks without a reload; the `failed` set and `activatedCount` carry across reloads. Lower the value if the loop ends early while coupons remain.
 - The login `LOGIN_TIMEOUT` of 5 minutes accommodates manual 2FA. If 2FA is required and no one is watching the (always-headful) browser to complete it, the run will hang until that timeout expires.
 - The Playwright per-test `timeout` is 10 minutes; a full run of ~150 coupons takes ~5 minutes (including reloads every 50 activations), so a much larger coupon backlog could hit it. Failed runs write `trace.zip`/screenshots to `test-results/` and an HTML report to `playwright-report/`.
 - Closing the browser window mid-run aborts it with `Target page, context or browser has been closed` — the run is not resumable; already-activated coupons stay activated.
-- CI (`.github/workflows/playwright.yml`) only runs ESLint + Prettier on push/PR to `main` (`npm ci --ignore-scripts`); it never runs the activation or smoke tests.
+- CI (`.github/workflows/playwright.yml`) only runs Oxlint + Prettier on push/PR to `main` (`npm ci --ignore-scripts`); it never runs the activation or smoke tests.
 - `playwright.config.ts` declares `fullyParallel: true` but `workers: 1` — the workflow is single-session by design (one PayBack login).
 - `retries: 0` is intentional: rapid back-to-back login attempts trigger harder bot challenges on PayBack's side. Don't rerun immediately after a failure — wait before the next manual or scheduled run.
 - `actionTimeout: 0` (no per-action timeout) is intentional for slow coupon-page renders. The Turnstile service bounds itself separately — see its 15-s frame-appear timeout, 3-s widget-settle wait and 3 click attempts with a 10-s token poll each; `waitForToken()` defaults to 30 s when called by the login page.
