@@ -46,18 +46,18 @@
     ]
   },
   "devDependencies": {
-    "@commitlint/cli": "^21.2.3",
-    "@commitlint/config-conventional": "^21.2.3",
-    "@playwright/test": "^1.63.0",
+    "@commitlint/cli": "^21.3.0",
+    "@commitlint/config-conventional": "^21.3.0",
+    "@playwright/test": "^1.65.1",
     "husky": "^9.1.7",
-    "lint-staged": "^17.6.0",
+    "lint-staged": "^17.6.3",
     "oxlint": "^1.95.0",
-    "playwright": "^1.63.0",
-    "prettier": "^3.9.9",
-    "typescript": "^6.0.3"
+    "playwright": "^1.65.1",
+    "prettier": "^3.10.1",
+    "typescript": "^7.0.2"
   },
   "dependencies": {
-    "patchright": "^1.63.0"
+    "patchright": "^1.64.3"
   },
   "overrides": {
     "fast-uri": "3.1.9"
