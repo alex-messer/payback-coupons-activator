@@ -1,6 +1,6 @@
 ---
 name: ask-opus
-description: Run a query in a subagent that uses the Claude Opus 4.7 model.
+description: Run a query in a subagent that uses the Claude Opus 5.5 model.
 model: GPT-5 mini (copilot)
 agent: agent
 ---
