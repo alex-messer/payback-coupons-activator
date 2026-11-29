@@ -10,10 +10,10 @@ PayBack's login is now gated by Cloudflare Turnstile (sitekey `0x4AAAAAAB-_3aTRu
 
 ## Commands
 
-Runs require credentials in `.env.local` (copy from `.env`). Both files are loaded via `node --env-file=`. The `mode` env var (`production` | anything else) only toggles `forbidOnly` in `playwright.config.ts`; the browser itself always runs headful (see Gotchas) and `retries` is fixed at 0 regardless of `mode`.
+Runs require credentials in `.env.local` (copy from `.env`). Both files are loaded via `node --env-file=`. The `mode` env var (`production` | anything else) only toggles `forbidOnly` in `playwright.config.ts`; `retries` is fixed at 0 regardless of `mode`. The browser runs headful unless the opt-in `HEADLESS=1` is set (see Docker and Gotchas).
 
 ```sh
-npm run activatePaybackCoupons          # Main run (browser is always visible, see Commands note above)
+npm run activatePaybackCoupons          # Main run (visible browser window unless HEADLESS=1)
 npm run activatePaybackCoupons:debug    # Playwright inspector — NOTE: incompatible with Patchright (Inspector's CDP conflicts with Patchright's CDP patch); use IDE breakpoints instead
 
 npm run smoke                           # Run all smoke tests in src/__smoke__/
@@ -32,7 +32,7 @@ Husky hooks (`pre-commit` runs `lint-staged`, `commit-msg` runs commitlint with 
 
 The flow is a single Playwright test (`src/index.spec.ts`) wired together from three layers:
 
-**1. Browser fixture** (`src/fixtures/browser.fixture.ts`) — overrides Playwright's default browser launch. It uses **Patchright** (`patchright` package, an undetected Chromium-only Playwright fork) via `chromium.launchPersistentContext`. Per Patchright's guidance, maximum stealth needs the real Chrome channel and a headful window with no viewport override, so the options are exactly `channel: "chrome"`, `headless: false`, `viewport: null` — and we deliberately add NO custom userAgent, args, or init scripts (each would re-introduce a detectable signal). Headful means the browser needs a real display (an X/Wayland session, or a virtual one such as `Xvfb`/WSLg). Because the fixture creates its own persistent context, the `use` options in `playwright.config.ts` (viewport/device) are NOT applied — the config's project entry only sets the test label. The fixture overrides the `context` fixture (reusing `browser.contexts()[0]`); the user-data-dir is a persistent profile at `~/.payback-coupons-activator/chrome-profile`, kept across runs so Cloudflare trust (cf_clearance) and a still-valid PayBack session carry over (login is skipped when the session is active). Delete that directory only if the profile is corrupted.
+**1. Browser fixture** (`src/fixtures/browser.fixture.ts`) — overrides Playwright's default browser launch. It uses **Patchright** (`patchright` package, an undetected Chromium-only Playwright fork) via `chromium.launchPersistentContext`. Per Patchright's guidance, maximum stealth needs the real Chrome channel and a headful window with no viewport override, so the options are exactly `channel: "chrome"`, `headless: process.env.HEADLESS === "1"` (headful unless the opt-in `HEADLESS=1` is set), `viewport: null` — and we deliberately add NO custom userAgent, args, or init scripts (each would re-introduce a detectable signal). Headful means the browser needs a real display (an X/Wayland session, WSLg, or a virtual one such as `Xvfb`; the Docker image runs everything under `xvfb-run`). Because the fixture creates its own persistent context, the `use` options in `playwright.config.ts` (viewport/device) are NOT applied — the config's project entry only sets the test label. The fixture overrides the `context` fixture (reusing `browser.contexts()[0]`); the user-data-dir is a persistent profile at `~/.payback-coupons-activator/chrome-profile`, kept across runs so Cloudflare trust (cf_clearance) and a still-valid PayBack session carry over (login is skipped when the session is active). Delete that directory only if the profile is corrupted.
 
 **2. Page objects** (`src/pages/`) — encapsulate the two PayBack screens the script touches.
 
@@ -46,6 +46,25 @@ The flow is a single Playwright test (`src/index.spec.ts`) wired together from t
 
 The orchestrating test (`src/index.spec.ts`) calls `runActivation()` (`src/services/activation.service.ts`): login, activate up to `BATCH_LIMIT` (100) coupons, persist the running total in the run-state file. It sends **no** result or error messages — errors propagate so Playwright marks the run failed. Per-run result/error notifications are sent by the cron wrapper `scripts/cron/payback-activate.sh` (installed as a symlink at `~/.local/bin/payback-activate.sh`; self-checks: `sh scripts/cron/retry.test.sh`, `sh scripts/cron/send_telegram.test.sh`) (runs hourly 06:00–22:00 plus a catch-up run at boot, retries a failed run up to 3 times with a 15-min pause, sends a Telegram error message only after the last attempt, counts the `Coupon N aktiviert` log lines). The only Telegram message from the code itself is the manual-Turnstile prompt.
 
+## Docker
+
+`Dockerfile` and `compose.yaml` (service `activator`) run the activation in a container without a visible window.
+
+```sh
+docker compose build
+docker compose run --rm activator                                                    # activation, headful Chrome under Xvfb
+docker compose run --rm -e HEADLESS=1 activator                                      # activation, opt-in headless Chrome
+docker compose run --rm activator npx playwright test src/__smoke__/stealth.spec.ts  # smoke test
+```
+
+- Image: `node:24-bookworm-slim` + Xvfb/xauth + real Google Chrome (`patchright install --with-deps chrome`, as root). It runs as the base image's non-root `node` user; Patchright's default `--no-sandbox` lets Chrome start without extra args.
+- `ENTRYPOINT` is `xvfb-run -a --server-args="-screen 0 1920x1080x24"`, so every command in the container gets a virtual display and Chrome stays headful (the default and stealthiest mode). `HEADLESS=1` switches the fixture to `headless: true` and Xvfb idles. Headless is unproven against Turnstile: its UA contains `HeadlessChrome`, and bot.sannysoft.com also flags `HEADCHR_UA`, `CHR_MEMORY` and a SwiftShader WebGL renderer (screen 800x600). Headful under Xvfb fails only the WebGL rows (no GPU, no WebGL context), the same as the host's `xvfb-run` cron runs.
+- `CMD` runs `node scripts/run-activation.mjs` directly, because the npm script's `--env-file` flags need files that the image does not contain. Compose injects them at runtime via `env_file: [.env, .env.local]` (same order, `.env.local` wins, both required like `node --env-file`). Unlike Node, Compose interpolates `$` in unquoted and double-quoted values, so a value that contains `$` needs single quotes.
+- `.dockerignore` is an allow-list (package files, `playwright.config.ts`, `scripts/`, `src/`), so `.env*` never enters the image. Add new runtime files there.
+- The named volume `payback-state` is mounted at `/home/node/.payback-coupons-activator` (Chrome profile + run state), so the `homedir()` default paths work unchanged. `test-results/` and `playwright-report/` stay in the container's `/app`, and `--rm` deletes them.
+- `ENV TZ=Europe/Berlin LANG=de_DE.UTF-8` keeps the browser's time zone and language consistent with a German IP. `init: true` reaps Chrome's child processes. `shm_size: 1gb` replaces Docker's 64 MB `/dev/shm`.
+- No one can solve a Turnstile or 2FA by hand in the container, so a run fails if Cloudflare does not issue the token automatically.
+
 ## Style
 
 - TypeScript, ESM. Oxlint (default `correctness` rules, no config file) for linting; Prettier owns all formatting: 2-space indent, double quotes, semicolons, LF, 120-col print width, trailing commas everywhere, no single quotes.
@@ -54,11 +73,11 @@ The orchestrating test (`src/index.spec.ts`) calls `runActivation()` (`src/servi
 
 ## Gotchas
 
-- **Patchright requires real Google Chrome** (`channel: "chrome"`) — install it with `npx patchright install --with-deps chrome`. It runs **headful** for full stealth, so the machine needs a display — a real X/Wayland session, WSLg on WSL2, or a virtual one such as `Xvfb`.
+- **Patchright requires real Google Chrome** (`channel: "chrome"`) — install it with `npx patchright install --with-deps chrome`. It runs **headful** by default for full stealth, so the machine needs a display — a real X/Wayland session, WSLg on WSL2, or a virtual one such as `Xvfb` (the Docker image brings `xvfb-run`).
 - Chrome needs its system libs; the `--with-deps` install flag handles this on supported distros. TypeScript/Oxlint/Prettier are unaffected either way.
 - The Turnstile flow normally succeeds via the **auto-issued token** (Patchright's CDP-leak fix); the managed click in `turnstile.service.ts` is only a fallback. If Cloudflare ever scores the session as a bot, `solveIfPresent()` returns `false`, the user is notified via Telegram and gets `CAPTCHA_TIMEOUT` (2 min) to solve it manually; only if no token appears then, `login.page.ts` throws the German error `"Cloudflare Turnstile konnte nicht gelöst werden — die Session wurde von Cloudflare als Bot eingestuft."`.
 - `coupon.page.ts` reloads the page every 50 activations (`RELOAD_EVERY`) because PayBack throttles or stops rendering new coupons after many clicks without a reload; the `failed` set and `activatedCount` carry across reloads. Lower the value if the loop ends early while coupons remain.
-- The login `LOGIN_TIMEOUT` of 5 minutes accommodates manual 2FA. If 2FA is required and no one is watching the (always-headful) browser to complete it, the run will hang until that timeout expires.
+- The login `LOGIN_TIMEOUT` of 5 minutes accommodates manual 2FA. If 2FA is required and no one is watching the browser to complete it (always the case in Docker), the run will hang until that timeout expires.
 - The Playwright per-test `timeout` is 10 minutes; a full run of ~150 coupons takes ~5 minutes (including reloads every 50 activations), so a much larger coupon backlog could hit it. Failed runs write `trace.zip`/screenshots to `test-results/` and an HTML report to `playwright-report/`.
 - Closing the browser window mid-run aborts it with `Target page, context or browser has been closed` — the run is not resumable; already-activated coupons stay activated.
 - CI (`.github/workflows/playwright.yml`) only runs Oxlint + Prettier on push/PR to `main` (`npm ci --ignore-scripts`); it never runs the activation or smoke tests.

@@ -1,0 +1,7 @@
+# Allow-list: only the runtime files enter the image, so .env* secrets and local clutter never do.
+*
+!package.json
+!package-lock.json
+!playwright.config.ts
+!scripts
+!src

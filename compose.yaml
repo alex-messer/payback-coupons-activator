@@ -1,0 +1,11 @@
+services:
+  activator:
+    build: .
+    env_file: [.env, .env.local] # same files and order as the npm script; .env.local wins
+    init: true # reaps Chrome's child processes
+    shm_size: 1gb # Docker's default 64 MB /dev/shm can crash Chrome
+    volumes:
+      - payback-state:/home/node/.payback-coupons-activator # Chrome profile (Cloudflare trust) + run state
+
+volumes:
+  payback-state:

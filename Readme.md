@@ -13,7 +13,7 @@ npm install
 npx patchright install chrome
 ```
 
-The browser is driven by [`patchright`](https://www.npmjs.com/package/patchright) and needs **real Google Chrome** (installed by the command above). For full stealth it always runs **headful**, so the machine needs a display (a normal desktop session, WSLg on WSL2, or a virtual one such as `Xvfb`).
+The browser is driven by [`patchright`](https://www.npmjs.com/package/patchright) and needs **real Google Chrome** (installed by the command above). For full stealth it runs **headful** by default, so the machine needs a display (a normal desktop session, WSLg on WSL2, or a virtual one such as `Xvfb`). The [Docker](#docker) image brings its own virtual display.
 
 ## Usage
 
@@ -35,7 +35,7 @@ TELEGRAM_CHAT_ID="YOUR_TELEGRAM_CHAT_ID"
 
 | Variable             | Description                                                                                      |
 | -------------------- | ------------------------------------------------------------------------------------------------ |
-| `mode`               | `production` enables Playwright's `forbidOnly` check; the browser always runs headful either way |
+| `mode`               | `production` enables Playwright's `forbidOnly` check; it does not switch the browser to headless |
 | `userEmailOrId`      | Your PayBack email or customer number                                                            |
 | `userPassword`       | Your PayBack password                                                                            |
 | `TELEGRAM_BOT_TOKEN` | Telegram Bot API token (optional, from [@BotFather](https://t.me/BotFather))                     |
@@ -50,6 +50,21 @@ npm run activatePaybackCoupons
 The run opens a visible Chrome window, logs in (skipped when the persistent profile still has a valid session) and activates every coupon on the coupon page one by one. To work around PayBack throttling after many clicks, the coupon page is **reloaded after every 50 activations**; the total count carries over across reloads. A coupon that cannot be activated (click timeout, or it stays "not activated") is logged and skipped, not retried. A run with ~150 coupons takes roughly 5 minutes; Playwright's per-test timeout is 10 minutes.
 
 If you don't need to watch it, leave the window open but untouched — **closing it aborts the run**. Don't re-run immediately after a failure: rapid back-to-back logins trigger harder bot challenges on PayBack's side (`retries` is fixed at 0 for the same reason).
+
+### Docker
+
+Runs the activator in a container, without a visible window. Chrome stays headful, on a virtual display (`xvfb-run`, 1920x1080). The image contains no secrets: `.dockerignore` lets in only the code, and `compose.yaml` passes `.env` and `.env.local` at runtime (same order as the npm script, `.env.local` wins). The named volume `payback-state` keeps the Chrome profile (Cloudflare trust, PayBack session) and the run state between runs.
+
+```sh
+docker compose build
+docker compose run --rm activator                                                    # activate coupons (default mode)
+docker compose run --rm -e HEADLESS=1 activator                                      # headless Chrome (opt-in)
+docker compose run --rm activator npx playwright test src/__smoke__/stealth.spec.ts  # smoke test
+```
+
+- Prefer the default mode. Headless Chrome reports `HeadlessChrome` in its user agent, so Cloudflare can flag it more easily.
+- Nobody can solve a Turnstile or 2FA by hand in the container. If Cloudflare does not issue the token automatically, the run fails.
+- Compose expands `$` in unquoted and double-quoted values of the env files, Node does not. Put a value that contains `$` in single quotes.
 
 ### Telegram notifications
 
