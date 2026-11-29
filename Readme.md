@@ -65,8 +65,6 @@ PayBack's login is gated by a Cloudflare Turnstile widget. The browser runs via 
 
 The Chrome profile is persistent (`~/.payback-coupons-activator/chrome-profile`), so Cloudflare trust and a still-valid PayBack session carry over between runs; login is skipped when the session is active. Delete that directory only if the profile gets corrupted.
 
-An older reCAPTCHA v2 audio solver ([`recaptcha-solver`](https://www.npmjs.com/package/recaptcha-solver), offline Vosk speech-to-text, requires `ffmpeg` on PATH) is kept in the codebase for reference but is no longer wired into the login flow. Only its smoke test (`npm run smoke`) still checks the toolchain, so that test fails if `ffmpeg` is missing — this does not affect the normal run.
-
 ## Development
 
 ```sh
@@ -74,11 +72,11 @@ npm run check:oxlint     # lint
 npm run check:prettier   # format check
 npm run lint:oxlint      # lint + autofix
 npm run lint:prettier    # format write
-npm run smoke            # smoke tests in src/__smoke__/ (browser fixture stealth check, captcha toolchain)
+npm run smoke            # smoke tests in src/__smoke__/ (browser fixture stealth check)
 npm run smoke:headed
 ```
 
-Smoke tests are not part of the regular run. The stealth test visits `bot.sannysoft.com` and needs network access; the captcha test needs `ffmpeg` (see above). Failed runs leave a Playwright trace and screenshot in `test-results/` and an HTML report in `playwright-report/`.
+Smoke tests are not part of the regular run. The stealth test visits `bot.sannysoft.com` and needs network access. Failed runs leave a Playwright trace and screenshot in `test-results/` and an HTML report in `playwright-report/`.
 
 Husky runs `lint-staged` on commit and `commitlint` on the message, so commits must follow [Conventional Commits](https://www.conventionalcommits.org/). The GitHub Actions workflow (`.github/workflows/playwright.yml`) runs Oxlint and Prettier on pushes and pull requests to `main`; it does not run the coupon activation or the smoke tests.
 

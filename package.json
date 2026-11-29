@@ -54,18 +54,12 @@
     "oxlint": "^1.95.0",
     "playwright": "^1.63.0",
     "prettier": "^3.9.9",
-    "recaptcha-solver": "^0.3.0",
     "typescript": "^6.0.3"
   },
   "dependencies": {
     "patchright": "^1.63.0"
   },
   "overrides": {
-    "follow-redirects": "1.16.2",
     "fast-uri": "3.1.9"
-  },
-  "allowScripts": {
-    "vosk-koffi@1.1.1": true,
-    "recaptcha-solver@0.3.0": true
   }
 }
