@@ -12,7 +12,10 @@ mkdir -p "$STATE_DIR"
 # Nie zwei Laeufe gleichzeitig, und kein Lauf kurz nach dem letzten (PayBack-Bot-Erkennung bei schnellen Logins).
 exec 9>"$STATE_DIR/lock"
 flock -n 9 || exit 0
-[ -n "$(find "$STATUS" -mmin -45 2>/dev/null)" ] && exit 0  # 45 min: stuendliche Laeufe gehen durch, ein Lauf direkt nach dem Boot nicht
+# 30 min ab dem Start des letzten Versuchs: stuendliche Laeufe gehen durch, auch nach einem spaeten Retry;
+# ein Lauf kurz nach dem Boot-Nachhol-Lauf nicht.
+LAST_ATTEMPT="$STATE_DIR/last-attempt"
+[ -n "$(find "$LAST_ATTEMPT" -mmin -30 2>/dev/null)" ] && exit 0
 
 TS=$(date '+%F %T')
 # PROJECT und RETRY_DELAY sind nur fuer den Test ueberschreibbar.
@@ -42,6 +45,7 @@ ATTEMPT=0
 OUT_ALL=""
 while :; do
   ATTEMPT=$((ATTEMPT + 1))
+  touch "$LAST_ATTEMPT"
   OUT=$(xvfb-run -a npm run activatePaybackCoupons 2>&1)
   RC=$?
   OUT_ALL="$OUT_ALL

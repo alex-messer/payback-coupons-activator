@@ -6,7 +6,8 @@ WRAPPER="$(dirname "$0")/payback-activate.sh"
 FAIL=0
 check() { [ "$2" = "$3" ] && echo "ok   $1" || { echo "FAIL $1: expected '$3', got '$2'"; FAIL=1; }; }
 
-# scenario <name> <plan>: plan = one line per attempt, "<exit code> <number of activated coupons>"
+# scenario <name> <plan> [<setup>]: plan = one line per attempt, "<exit code> <number of activated coupons>";
+# setup runs inside the wrapper state dir before the wrapper starts.
 scenario() {
   T=$(mktemp -d)
   mkdir -p "$T/bin" "$T/home" "$T/project"
@@ -26,11 +27,13 @@ for a; do case \$a in text=*) printf '%s\n' "\${a#text=}" >> "$T/messages";; esa
 printf '{"ok":true}\n200'
 EOF
   chmod +x "$T/bin/xvfb-run" "$T/bin/curl"
+  SD="$T/home/.local/state/payback-activate"
+  [ -n "$3" ] && { mkdir -p "$SD" && (cd "$SD" && eval "$3"); }
   HOME="$T/home" PROJECT="$T/project" RETRY_DELAY=0 PATH="$T/bin:$PATH" sh "$WRAPPER"
   RC=$?
-  ATTEMPTS=$(cat "$T/count")
+  ATTEMPTS=$(cat "$T/count" 2>/dev/null || echo 0)
   MESSAGES=$(cat "$T/messages" 2>/dev/null)
-  STATUS=$(cat "$T/home/.local/state/payback-activate/last-run.txt")
+  STATUS=$(cat "$SD/last-run.txt" 2>/dev/null)
   rm -rf "$T"
 }
 
@@ -55,5 +58,14 @@ scenario "first ok, nothing to do" "0 0"
 check "no coupons: 1 attempt" "$ATTEMPTS" "1"
 check "no coupons: no message" "$MESSAGES" ""
 check "no coupons: status" "${STATUS#* | }" "ok: Versuch 1/4, keine neuen Coupons aktiviert"
+
+# A late retry ended a few minutes ago, but its attempt started 40 min ago: the hourly run must not be skipped.
+scenario "late retry before" "0 0" "touch last-run.txt; touch -d '-40 min' last-attempt"
+check "late retry: hourly run starts" "$ATTEMPTS" "1"
+
+# The boot catch-up run started 10 min ago: the next hourly run is skipped.
+scenario "recent attempt" "0 0" "touch -d '-10 min' last-attempt"
+check "recent attempt: skipped" "$ATTEMPTS" "0"
+check "recent attempt: exit 0" "$RC" "0"
 
 exit $FAIL
