@@ -6,6 +6,9 @@ services:
     shm_size: 1gb # Docker's default 64 MB /dev/shm can crash Chrome
     volumes:
       - payback-state:/home/node/.payback-coupons-activator # Chrome profile (Cloudflare trust) + run state
+      # Failure evidence survives --rm. Create both folders first: folders that Docker creates belong to root.
+      - ./test-results:/app/test-results
+      - ./playwright-report:/app/playwright-report
 
 volumes:
   payback-state:

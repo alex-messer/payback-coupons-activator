@@ -65,6 +65,7 @@ docker compose run --rm activator npx playwright test src/__smoke__/stealth.spec
 - Prefer the default mode. Headless Chrome reports `HeadlessChrome` in its user agent, so Cloudflare can flag it more easily.
 - Nobody can solve a Turnstile or 2FA by hand in the container. If Cloudflare does not issue the token automatically, the run fails.
 - Compose expands `$` in unquoted and double-quoted values of the env files, Node does not. Put a value that contains `$` in single quotes.
+- Failure evidence lands on the host: a screenshot (`failure.png`) and the Playwright trace in `test-results/`, the HTML report in `playwright-report/`. Create both folders before the first run (`mkdir -p test-results playwright-report`). A folder that Docker creates belongs to root, and the container cannot write to it.
 
 ### Telegram notifications
 
@@ -91,7 +92,7 @@ npm run smoke            # smoke tests in src/__smoke__/ (browser fixture stealt
 npm run smoke:headed
 ```
 
-Smoke tests are not part of the regular run. The stealth test visits `bot.sannysoft.com` and needs network access. Failed runs leave a Playwright trace and screenshot in `test-results/` and an HTML report in `playwright-report/`.
+Smoke tests are not part of the regular run. The stealth test visits `bot.sannysoft.com` and needs network access. Failed runs leave a screenshot (`failure.png`) and a Playwright trace in `test-results/` and an HTML report in `playwright-report/`.
 
 Husky runs `lint-staged` on commit and `commitlint` on the message, so commits must follow [Conventional Commits](https://www.conventionalcommits.org/). The GitHub Actions workflow (`.github/workflows/playwright.yml`) runs Oxlint and Prettier on pushes and pull requests to `main`; it does not run the coupon activation or the smoke tests.
 

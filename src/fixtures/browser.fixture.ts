@@ -12,7 +12,7 @@ const PROFILE_DIR = join(homedir(), ".payback-coupons-activator", "chrome-profil
 // userAgent/args/init-scripts below — each reintroduces a detectable signal.
 export const test = base.extend<{ context: BrowserContext }>({
   // oxlint-disable-next-line no-empty-pattern
-  context: async ({}, use) => {
+  context: async ({}, use, testInfo) => {
     await mkdir(PROFILE_DIR, { recursive: true });
     const context = await chromium.launchPersistentContext(PROFILE_DIR, {
       channel: "chrome",
@@ -23,6 +23,14 @@ export const test = base.extend<{ context: BrowserContext }>({
     try {
       await use(context);
     } finally {
+      // Playwright's own failure screenshot and trace do not see Patchright pages, so save the last page here.
+      if (testInfo.status !== testInfo.expectedStatus) {
+        await context
+          .pages()
+          .at(-1)
+          ?.screenshot({ path: testInfo.outputPath("failure.png") })
+          .catch(() => undefined);
+      }
       await context.close().catch(() => undefined);
       // Profile is intentionally kept — accumulated cookies and Cloudflare trust carry over to future runs.
     }
