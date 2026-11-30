@@ -62,7 +62,7 @@ docker compose run --rm -e HEADLESS=1 activator                                 
 docker compose run --rm activator npx playwright test src/__smoke__/stealth.spec.ts  # smoke test
 ```
 
-- Prefer the default mode. Headless Chrome reports `HeadlessChrome` in its user agent, so Cloudflare can flag it more easily.
+- Prefer the default mode. Headless Chrome reports `HeadlessChrome` in its user agent. In a real run, Cloudflare issued it no Turnstile token, so the login failed.
 - Nobody can solve a Turnstile or 2FA by hand in the container. If Cloudflare does not issue the token automatically, the run fails.
 - Compose expands `$` in unquoted and double-quoted values of the env files, Node does not. Put a value that contains `$` in single quotes.
 - Failure evidence lands on the host: a screenshot (`failure.png`) and the Playwright trace in `test-results/`, the HTML report in `playwright-report/`. Create both folders before the first run (`mkdir -p test-results playwright-report`). A folder that Docker creates belongs to root, and the container cannot write to it.
