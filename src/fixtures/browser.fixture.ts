@@ -16,7 +16,7 @@ export const test = base.extend<{ context: BrowserContext }>({
     await mkdir(PROFILE_DIR, { recursive: true });
     const context = await chromium.launchPersistentContext(PROFILE_DIR, {
       channel: "chrome",
-      headless: process.env.HEADLESS === "1", // opt-in; headful (default) is the stealthier mode
+      headless: false,
       viewport: null,
     });
 

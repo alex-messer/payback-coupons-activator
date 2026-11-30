@@ -38,7 +38,7 @@ export class CouponPage {
   async navigate(): Promise<void> {
     const { loadTimeoutMs } = this.options;
     await this.page.goto(`${this.options.baseUrl}${COUPON_PATH}`, { waitUntil: "commit" });
-    // "load" also waits for every ad iframe and tracking pixel (Docker, new profile: more than 30 s).
+    // "load" also waits for every ad iframe and tracking pixel (with a new profile: more than 30 s).
     // Give it the time the app needs to hydrate, then require the coupon list itself.
     await this.page.waitForLoadState("load", { timeout: loadTimeoutMs }).catch(() => {
       console.warn(`Coupon-Seite: kein "load" nach ${loadTimeoutMs / 1000} s — weiter mit der Coupon-Liste.`);
