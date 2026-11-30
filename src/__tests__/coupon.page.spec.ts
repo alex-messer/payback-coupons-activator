@@ -5,7 +5,8 @@ const BASE = "https://www.payback.de";
 
 // Simulates PayBack's coupon page: the server remembers activations, the page renders what is still open,
 // clicking POSTs an activation, and the button flips to "-activated" only after the server confirmed it.
-function couponSite({ ids, stuck = [] }: { ids: string[]; stuck?: string[] }) {
+// extraHtml adds markup outside the coupon list, e.g. an ad pixel.
+function couponSite({ ids, stuck = [], extraHtml = "" }: { ids: string[]; stuck?: string[]; extraHtml?: string }) {
   const activated = new Set<string>();
   let couponPageLoads = 0;
 
@@ -15,7 +16,7 @@ function couponSite({ ids, stuck = [] }: { ids: string[]; stuck?: string[] }) {
       .map(id => `<button data-testid="coupon-button-${id}-not_activated" onclick="activate(this)">Aktivieren</button>`)
       .join("\n");
     const headline = open.length === 0 ? '<h1 data-testid="not-activated-coupons-headline">Alle aktiviert</h1>' : "";
-    return `<!doctype html><html><body>${buttons}${headline}
+    return `<!doctype html><html><body><div data-testid="coupons-list-stack">${buttons}${headline}</div>${extraHtml}
 <script>
 async function activate(button) {
   const id = button.dataset.testid.replace(/^coupon-button-/, "").replace(/-not_activated$/, "");
@@ -148,4 +149,23 @@ test("does nothing and reports 0 when no coupons are open", async ({ page }) => 
 
   expect(await coupons.activateAllCoupons()).toBe(0);
   expect(await coupons.hasNoCouponsLeft()).toBe(true);
+});
+
+// Ad iframes and tracking pixels hold back the load event; the coupon list does not need it.
+test("navigate does not wait for a load event that a hanging ad request holds back", async ({ page }) => {
+  const site = couponSite({ ids: ["a"], extraHtml: '<img src="https://ads.example/pixel.gif" alt="">' });
+  await mockHosts(page, site.handler);
+  await page.route("https://ads.example/**", () => {}); // never answered, like a stuck ad server
+  const coupons = new CouponPage(page, { ...FAST, loadTimeoutMs: 500 });
+
+  await coupons.navigate();
+
+  expect(await coupons.activateAllCoupons()).toBe(1);
+});
+
+test("navigate fails when the page has no coupon list", async ({ page }) => {
+  await mockHosts(page, url => (url.pathname === "/coupons" ? { body: "<h1>Bitte einloggen</h1>" } : undefined));
+  const coupons = new CouponPage(page, { ...FAST, loadTimeoutMs: 500 });
+
+  await expect(coupons.navigate()).rejects.toThrow(/coupons-list-stack/);
 });

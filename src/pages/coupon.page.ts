@@ -7,6 +7,8 @@ export type CouponPageOptions = {
   baseUrl?: string;
   // Max wait for a click and for the button to flip to "...-activated". Stuck coupons are skipped after this.
   clickTimeoutMs?: number;
+  // Max wait for the load event, and then for the coupon list (see navigate()).
+  loadTimeoutMs?: number;
   // Reload the coupon page after this many activations (PayBack stops rendering coupons after many clicks).
   reloadEvery?: number;
 };
@@ -14,10 +16,12 @@ export type CouponPageOptions = {
 const DEFAULTS = {
   baseUrl: BASE_URL,
   clickTimeoutMs: 10_000,
+  loadTimeoutMs: 30_000,
   reloadEvery: 50,
 } as const;
 
 const Selectors = {
+  couponList: '[data-testid="coupons-list-stack"]',
   notActivatedButton: '[data-testid^="coupon-button-"][data-testid$="-not_activated"]',
 
   noCouponsHeadline: '[data-testid="not-activated-coupons-headline"]',
@@ -34,7 +38,14 @@ export class CouponPage {
   }
 
   async navigate(): Promise<void> {
-    await this.page.goto(`${this.options.baseUrl}${COUPON_PATH}`);
+    const { loadTimeoutMs } = this.options;
+    await this.page.goto(`${this.options.baseUrl}${COUPON_PATH}`, { waitUntil: "commit" });
+    // "load" also waits for every ad iframe and tracking pixel (Docker, new profile: more than 30 s).
+    // Give it the time the app needs to hydrate, then require the coupon list itself.
+    await this.page.waitForLoadState("load", { timeout: loadTimeoutMs }).catch(() => {
+      console.warn(`Coupon-Seite: kein "load" nach ${loadTimeoutMs / 1000} s — weiter mit der Coupon-Liste.`);
+    });
+    await this.page.locator(Selectors.couponList).waitFor({ timeout: loadTimeoutMs });
   }
 
   // Running total across page reloads; stays readable if activateAllCoupons() throws midway.
