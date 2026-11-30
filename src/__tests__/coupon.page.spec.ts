@@ -6,30 +6,35 @@ const BASE = "https://www.payback.de";
 // Simulates PayBack's coupon page: the server remembers activations, the page renders what is still open,
 // clicking POSTs an activation, and the button flips to "-activated" only after the server confirmed it.
 // extraHtml adds markup outside the coupon list, e.g. an ad pixel.
-function couponSite({ ids, stuck = [], extraHtml = "" }: { ids: string[]; stuck?: string[]; extraHtml?: string }) {
+// pageSize renders only the first N open coupons per page load, like PayBack after many clicks.
+function couponSite({
+  ids,
+  stuck = [],
+  extraHtml = "",
+  pageSize = Number.POSITIVE_INFINITY,
+}: {
+  ids: string[];
+  stuck?: string[];
+  extraHtml?: string;
+  pageSize?: number;
+}) {
   const activated = new Set<string>();
   let couponPageLoads = 0;
 
   const renderCoupons = () => {
-    const open = ids.filter(id => !activated.has(id));
+    const open = ids.filter(id => !activated.has(id)).slice(0, pageSize);
     const buttons = open
       .map(id => `<button data-testid="coupon-button-${id}-not_activated" onclick="activate(this)">Aktivieren</button>`)
       .join("\n");
-    const headline = open.length === 0 ? '<h1 data-testid="not-activated-coupons-headline">Alle aktiviert</h1>' : "";
-    return `<!doctype html><html><body><div data-testid="coupons-list-stack">${buttons}${headline}</div>${extraHtml}
+    // PayBack always shows the "not activated" headline with a count, even when it is 0.
+    const headline = `<h1 data-testid="not-activated-coupons-headline">Nicht aktiviert (${open.length})</h1>`;
+    return `<!doctype html><html><body><div data-testid="coupons-list-stack">${headline}${buttons}</div>${extraHtml}
 <script>
 async function activate(button) {
   const id = button.dataset.testid.replace(/^coupon-button-/, "").replace(/-not_activated$/, "");
   const response = await fetch("/api/activate/" + id);
   if (!response.ok) return;
   button.dataset.testid = "coupon-button-" + id + "-activated";
-  // PayBack shows the "all done" headline as soon as the last open coupon is activated, without a reload.
-  if (!document.querySelector('[data-testid$="-not_activated"]')) {
-    const headline = document.createElement("h1");
-    headline.dataset.testid = "not-activated-coupons-headline";
-    headline.textContent = "Alle aktiviert";
-    document.body.appendChild(headline);
-  }
 }
 </script></body></html>`;
   };
@@ -71,7 +76,7 @@ test("activates every open coupon and reports the total", async ({ page }) => {
   expect(activated).toBe(3);
   expect([...site.activated].sort()).toEqual(["a", "b", "c"]);
   expect(coupons.activatedCount).toBe(3);
-  expect(await coupons.hasNoCouponsLeft()).toBe(true);
+  expect(await coupons.countAvailableCoupons()).toBe(0);
 });
 
 test("countAvailableCoupons counts only not-activated buttons", async ({ page }) => {
@@ -82,12 +87,16 @@ test("countAvailableCoupons counts only not-activated buttons", async ({ page })
   expect(await coupons.countAvailableCoupons()).toBe(4);
 });
 
-test("hasNoCouponsLeft is false while coupons remain", async ({ page }) => {
-  await mockHosts(page, couponSite({ ids: ["a"] }).handler);
+test("does not stop while a reload still shows open coupons", async ({ page }) => {
+  const site = couponSite({ ids: ["a", "b", "c", "d", "e"], pageSize: 2 });
+  await mockHosts(page, site.handler);
   const coupons = new CouponPage(page, FAST);
   await coupons.navigate();
 
-  expect(await coupons.hasNoCouponsLeft()).toBe(false);
+  expect(await coupons.activateAllCoupons()).toBe(5);
+  expect(site.activated.size).toBe(5);
+  // initial navigate + reload after a, b + after c, d + after e (empty: done)
+  expect(site.couponPageLoads).toBe(4);
 });
 
 test("stops after the given limit and leaves the rest open", async ({ page }) => {
@@ -126,7 +135,6 @@ test("a stuck coupon is skipped after the click timeout and does not block the r
   expect(activated).toBe(2);
   expect([...site.activated].sort()).toEqual(["ok1", "ok2"]);
   expect(await coupons.countAvailableCoupons()).toBe(1);
-  expect(await coupons.hasNoCouponsLeft()).toBe(false);
 });
 
 test("reloads the coupon page after every reloadEvery activations", async ({ page }) => {
@@ -137,18 +145,19 @@ test("reloads the coupon page after every reloadEvery activations", async ({ pag
 
   await coupons.activateAllCoupons();
 
-  // initial navigate + one reload after 2 activations + one after 4
-  expect(site.couponPageLoads).toBe(3);
+  // initial navigate + one reload after 2 activations + one after 4 + the final check after 5
+  expect(site.couponPageLoads).toBe(4);
   expect(site.activated.size).toBe(5);
 });
 
 test("does nothing and reports 0 when no coupons are open", async ({ page }) => {
-  await mockHosts(page, couponSite({ ids: [] }).handler);
+  const site = couponSite({ ids: [] });
+  await mockHosts(page, site.handler);
   const coupons = new CouponPage(page, FAST);
   await coupons.navigate();
 
   expect(await coupons.activateAllCoupons()).toBe(0);
-  expect(await coupons.hasNoCouponsLeft()).toBe(true);
+  expect(site.couponPageLoads).toBe(1);
 });
 
 // Ad iframes and tracking pixels hold back the load event; the coupon list does not need it.

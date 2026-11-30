@@ -25,11 +25,8 @@ function fakeCouponPage({
     activateAllCoupons: async (limit?: number) => {
       page.limitsSeen.push(limit);
       page.activatedCount += Math.min(limit ?? Number.POSITIVE_INFINITY, available - page.activatedCount);
+      if (failAfterActivation) throw new Error("reload after activation exploded");
       return page.activatedCount;
-    },
-    hasNoCouponsLeft: async () => {
-      if (failAfterActivation) throw new Error("headline check exploded");
-      return available - page.activatedCount <= 0;
     },
   } satisfies ActivationCouponPage & Record<string, unknown>;
   return page;
@@ -77,7 +74,8 @@ test("a partial batch that empties the list reports completion and does not rest
   expect(await readRunState(stateFile)).toEqual({ status: "done", total: 40 });
 });
 
-test("exactly one batch that also empties the list does not restart", async () => {
+// The page cannot prove that nothing is left after a full batch, so a fresh process must check.
+test("exactly one full batch restarts so a fresh process confirms nothing is left", async () => {
   await runActivation({
     login: async () => {},
     couponPage: fakeCouponPage({ available: 100 }),
@@ -85,7 +83,7 @@ test("exactly one batch that also empties the list does not restart", async () =
     stateFile,
   });
 
-  expect(await readRunState(stateFile)).toEqual({ status: "done", total: 100 });
+  expect(await readRunState(stateFile)).toEqual({ status: "batch_limit", total: 100 });
 });
 
 test("the running total accumulates across restarts via the state file", async () => {
@@ -143,5 +141,6 @@ test("an error after activation is rethrown", async () => {
       batchLimit: BATCH,
       stateFile,
     }),
-  ).rejects.toThrow("headline check exploded");
+  ).rejects.toThrow("reload after activation exploded");
+  expect(await readRunState(stateFile)).toBeUndefined();
 });

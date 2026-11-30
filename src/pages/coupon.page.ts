@@ -23,8 +23,6 @@ const DEFAULTS = {
 const Selectors = {
   couponList: '[data-testid="coupons-list-stack"]',
   notActivatedButton: '[data-testid^="coupon-button-"][data-testid$="-not_activated"]',
-
-  noCouponsHeadline: '[data-testid="not-activated-coupons-headline"]',
 } as const;
 
 export class CouponPage {
@@ -70,7 +68,13 @@ export class CouponPage {
 
       const ids = await buttons.evaluateAll(els => els.map(el => el.getAttribute("data-testid") ?? ""));
       const nextId = ids.find(id => !failed.has(id));
-      if (!nextId) break;
+      if (!nextId) {
+        // PayBack may stop rendering coupons after many clicks: only a freshly loaded empty page means "done".
+        if (activatedSinceReload === 0) break;
+        await this.navigate();
+        activatedSinceReload = 0;
+        continue;
+      }
 
       const selector = `[data-testid="${nextId}"]`;
       try {
@@ -94,10 +98,5 @@ export class CouponPage {
 
   async countAvailableCoupons(): Promise<number> {
     return this.page.locator(Selectors.notActivatedButton).count();
-  }
-
-  async hasNoCouponsLeft(): Promise<boolean> {
-    const headline = this.page.locator(Selectors.noCouponsHeadline);
-    return headline.isVisible().catch(() => false);
   }
 }
