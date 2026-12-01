@@ -18,3 +18,27 @@ jobs:
         run: npm run check:oxlint
       - name: Prettier
         run: npm run check:prettier
+
+  # "after": the pushed commit or the pull request head. "before": the pull request base, tested in the same run.
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        state: ${{ github.event_name == 'pull_request' && fromJSON('["after","before"]') || fromJSON('["after"]') }}
+    name: test (${{ matrix.state }})
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ matrix.state == 'before' && github.event.pull_request.base.sha || '' }}
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+      - name: Install Chrome
+        run: npx playwright install --with-deps chrome
+      - name: Unit tests
+        run: npm test
+      - name: Cron wrapper self-checks
+        run: sh scripts/cron/retry.test.sh && sh scripts/cron/send_telegram.test.sh
