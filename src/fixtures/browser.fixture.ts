@@ -3,6 +3,7 @@ import { chromium } from "patchright";
 import { mkdir } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { saveFailureScreenshot } from "./failure-screenshot";
 
 // Persistent across runs so Cloudflare can accumulate trust (cf_clearance cookie) for this browser.
 // Delete the directory manually only when the profile is corrupted.
@@ -25,11 +26,8 @@ export const test = base.extend<{ context: BrowserContext }>({
     } finally {
       // Playwright's own failure screenshot and trace do not see Patchright pages, so save the last page here.
       if (testInfo.status !== testInfo.expectedStatus) {
-        await context
-          .pages()
-          .at(-1)
-          ?.screenshot({ path: testInfo.outputPath("failure.png") })
-          .catch(() => undefined);
+        const page = context.pages().at(-1);
+        if (page) await saveFailureScreenshot(page, testInfo.outputPath("failure.png")).catch(() => undefined);
       }
       await context.close().catch(() => undefined);
       // Profile is intentionally kept — accumulated cookies and Cloudflare trust carry over to future runs.

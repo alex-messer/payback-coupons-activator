@@ -17,6 +17,7 @@
 STATE_DIR="$HOME/.local/state/payback-activate"
 STATUS="$STATE_DIR/last-run.txt"
 mkdir -p "$STATE_DIR"
+chmod 700 "$STATE_DIR"    # Screenshots und Ausgaben koennen Kontodaten enthalten: nur fuer den eigenen Nutzer lesbar
 
 # Nie zwei Laeufe gleichzeitig, und kein Lauf kurz nach dem letzten (PayBack-Bot-Erkennung bei schnellen Logins).
 exec 9>"$STATE_DIR/lock"

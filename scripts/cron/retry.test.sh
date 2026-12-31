@@ -49,6 +49,7 @@ EOF
   PAUSED=$(cat "$SD/paused.txt" 2>/dev/null)
   FAILURE_LOG=$(cat "$SD/last-failure.txt" 2>/dev/null)
   FAILURE_SHOT=$(cat "$SD/last-failure.png" 2>/dev/null)
+  STATE_MODE=$(stat -c %a "$SD")
   rm -rf "$T"
 }
 
@@ -58,6 +59,7 @@ scenario "all fail" "1 0
 1 0"
 check "all fail: 4 attempts" "$ATTEMPTS" "4"
 check "all fail: exit 1" "$RC" "1"
+check "state dir with screenshots and logs is private" "$STATE_MODE" "700"
 check "all fail: one failure message with total and last error" "$MESSAGES" "PAYBACK Coupon-Job: alle 4 Versuche fehlgeschlagen (letzter Exit 1). Bis dahin 2 Coupons aktiviert.
 Fehler: Error: Timeout waiting for password step (attempt 4)"
 check "all fail: status" "${STATUS#* | }" "fehler: Versuch 4/4, Exit 1, 2 Coupons aktiviert, Bot-Nachricht HTTP 200"
