@@ -4,6 +4,8 @@
 # - Telegram an den Activator-Bot (privater Chat): bei Erfolg mit neuen Coupons "<N> PAYBACK Coupons wurden aktiviert.",
 #   und erst wenn alle Versuche fehlschlagen eine Fehlermeldung. Uebersprungene (nicht aktivierbare) Coupons werden
 #   einmal gemeldet, nicht bei jedem stuendlichen Lauf erneut (gemeldete IDs: skipped-notified.txt neben last-run.txt).
+# - Lehnt Cloudflare den Login ab, gibt es keine Wiederholung. Der Job pausiert (paused.txt neben last-run.txt) und
+#   bittet einmal per Telegram um einen Login von Hand. Sobald das Chrome-Profil danach benutzt wurde, laeuft er weiter.
 # - Status jedes Laufs in ~/.local/state/payback-activate/last-run.txt
 # - Ausgabe und Screenshot des letzten fehlgeschlagenen Versuchs: last-failure.txt und last-failure.png daneben.
 # - Holt vor dem Lauf neue Commits von origin/main (nur Fast-Forward), Ergebnis in last-update.txt daneben.
@@ -98,10 +100,39 @@ UPDATE=$(update_checkout 2>&1)
   printf '%s\n' "$UPDATE" | sed '$d'
 } > "$STATE_DIR/last-update.txt"
 
+CHAT_ID=$(read_env TELEGRAM_CHAT_ID)
+
+# Pause nach einer Ablehnung durch Cloudflare. PAUSED enthaelt den HTTP-Code der Telegram-Nachricht dazu.
+PAUSED="$STATE_DIR/paused.txt"
+PROFILE="$HOME/.payback-coupons-activator/chrome-profile"
+PAUSE_MSG="PAYBACK Coupon-Job pausiert: Cloudflare hat den Login abgelehnt.
+Bitte einmal in WSL selbst einloggen und Chrome danach ganz schließen:
+google-chrome --user-data-dir=\"\$HOME/.payback-coupons-activator/chrome-profile\" https://www.payback.de/login
+Danach läuft der Job von selbst weiter."
+if [ -e "$PAUSED" ]; then
+  # Ein geloeschtes oder seit der Pause benutztes Profil hebt die Pause auf.
+  if [ -d "$PROFILE" ] && [ -z "$(find "$PROFILE" -newer "$PAUSED" 2>/dev/null | head -n1)" ]; then
+    # Nachricht kam nicht an: erneut senden, sonst bliebe die Pause unbemerkt.
+    [ "$(cat "$PAUSED")" = "200" ] || send_telegram "$CHAT_ID" "$PAUSE_MSG" > "$PAUSED"
+    echo "$TS | pausiert: Cloudflare hat den Login abgelehnt, Bot-Nachricht HTTP $(cat "$PAUSED")" > "$STATUS"
+    exit 0
+  fi
+  rm -f "$PAUSED"
+fi
+
+# Die Zeile mit der eigentlichen Fehlermeldung, nicht "Error Context: <Pfad>" und nicht den Quelltext-Auszug.
+error_line() {
+  E=$(printf '%s\n' "$1" | grep -E '^ *[A-Za-z]*Error: ' | head -n1)
+  [ -n "$E" ] || E=$(printf '%s\n' "$1" | grep -E 'Error' | grep -v 'Error Context:' | tail -n1)
+  printf '%s\n' "$E" | sed 's/^ *//' | cut -c1-300
+}
+
 # Bis zu MAX_ATTEMPTS Versuche. OUT_ALL sammelt die Ausgabe aller Versuche,
 # denn auch ein abgebrochener Versuch kann schon Coupons aktiviert haben.
 ATTEMPT=0
 OUT_ALL=""
+ERR=""
+REJECTED=""
 while :; do
   ATTEMPT=$((ATTEMPT + 1))
   touch "$LAST_ATTEMPT"
@@ -114,8 +145,10 @@ $OUT"
     rm -f "$STATE_DIR/last-failure.png"
     { echo "$(date '+%F %T') | Versuch $ATTEMPT/$MAX_ATTEMPTS, Exit $RC"; printf '%s\n' "$OUT"; } > "$STATE_DIR/last-failure.txt"
     cp test-results/*/failure.png "$STATE_DIR/last-failure.png" 2>/dev/null
+    ERR=$(error_line "$OUT")
+    case $ERR in *"als Bot eingestuft"*) REJECTED=1 ;; esac
   fi
-  if [ "$RC" -eq 0 ] || [ "$ATTEMPT" -ge "$MAX_ATTEMPTS" ]; then break; fi
+  if [ "$RC" -eq 0 ] || [ -n "$REJECTED" ] || [ "$ATTEMPT" -ge "$MAX_ATTEMPTS" ]; then break; fi
   sleep "$RETRY_DELAY"
 done
 
@@ -136,20 +169,25 @@ SKIP_MSG=""
 [ "$S_NEW" -gt 0 ] && SKIP_MSG="Nicht aktivierbare PAYBACK Coupons: $S (davon neu: $S_NEW)."
 
 TRY="Versuch $ATTEMPT/$MAX_ATTEMPTS"
-CHAT_ID=$(read_env TELEGRAM_CHAT_ID)
 
 if [ "$RC" -ne 0 ]; then
-  ERR=$(printf '%s\n' "$OUT" | grep -E 'Error' | tail -n1 | cut -c1-300)
-  MSG="PAYBACK Coupon-Job: alle $MAX_ATTEMPTS Versuche fehlgeschlagen (letzter Exit $RC)."
-  [ "$N" -gt 0 ] && MSG="$MSG Bis dahin $N Coupons aktiviert."
-  [ -n "$ERR" ] && MSG="$MSG
+  if [ -n "$REJECTED" ]; then
+    MSG="$PAUSE_MSG"
+    [ "$N" -gt 0 ] && MSG="$MSG
+Bis dahin $N Coupons aktiviert."
+  else
+    MSG="PAYBACK Coupon-Job: alle $MAX_ATTEMPTS Versuche fehlgeschlagen (letzter Exit $RC)."
+    [ "$N" -gt 0 ] && MSG="$MSG Bis dahin $N Coupons aktiviert."
+    [ -n "$ERR" ] && MSG="$MSG
 Fehler: $ERR"
+  fi
   [ -n "$SKIP_MSG" ] && MSG="$MSG
 $SKIP_MSG"
   BOT_CODE=$(send_telegram "$CHAT_ID" "$MSG")
+  [ -n "$REJECTED" ] && echo "$BOT_CODE" > "$PAUSED"
   # Ein abgebrochener Lauf hat evtl. nicht alle Coupons gesehen: gemeldete IDs nur ergaenzen, nicht ersetzen.
   [ "$BOT_CODE" = "200" ] && [ "$S_NEW" -gt 0 ] && printf '%s\n' "$SKIPPED_NEW" >> "$SKIPPED_NOTIFIED"
-  echo "$TS | fehler: $TRY, Exit $RC, $N Coupons aktiviert$SKIP_STATUS, Bot-Nachricht HTTP $BOT_CODE" > "$STATUS"
+  echo "$TS | fehler: $TRY, Exit $RC, $N Coupons aktiviert$SKIP_STATUS${REJECTED:+, pausiert}, Bot-Nachricht HTTP $BOT_CODE" > "$STATUS"
   exit 1
 fi
 

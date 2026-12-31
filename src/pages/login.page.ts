@@ -30,8 +30,11 @@ export type LoginOptions = {
   turnstileTimings?: Partial<TurnstileTimings>;
 };
 
-const TURNSTILE_FAILED_MESSAGE =
+// The cron wrapper pauses the job when it finds "als Bot eingestuft" in the error, so keep that wording.
+const TURNSTILE_REJECTED_MESSAGE =
   "Cloudflare Turnstile konnte nicht gelöst werden — die Session wurde von Cloudflare als Bot eingestuft.";
+const TURNSTILE_MISSING_MESSAGE =
+  "Cloudflare Turnstile konnte nicht gelöst werden — das Widget ist nicht auf der Seite erschienen.";
 
 const Selectors = {
   acceptAllCooies: "#onetrust-accept-btn-handler",
@@ -85,7 +88,11 @@ export class LoginPage {
     await this.waitForPasswordStep(emailOrId);
     await this.page.waitForTimeout(this.timings.postCaptchaDelayMs);
 
-    await this.turnstile.solveIfPresent(); // submit button stays disabled without a token
+    // The submit button stays disabled without a token, so an unattended run would only hang on it.
+    const solved = await this.turnstile.solveIfPresent();
+    if (!solved && !this.onManualTurnstileRequired && (await this.turnstile.isPresent())) {
+      throw new Error(TURNSTILE_REJECTED_MESSAGE);
+    }
 
     const passwordField = this.page.locator(Selectors.passwordInput);
     await passwordField.pressSequentially(password, { delay: 50 });
@@ -107,16 +114,21 @@ export class LoginPage {
     const solved = await this.turnstile.solveIfPresent();
     if (!solved) {
       if (!this.onManualTurnstileRequired) {
-        throw new Error(TURNSTILE_FAILED_MESSAGE);
+        throw await this.turnstileError();
       }
       console.warn("Automated Turnstile solve failed — solve the challenge in the browser window to continue.");
       await this.onManualTurnstileRequired();
       if (!(await this.turnstile.waitForToken(this.timings.captchaTimeoutMs))) {
-        throw new Error(TURNSTILE_FAILED_MESSAGE);
+        throw await this.turnstileError();
       }
     }
 
     await this.page.getByRole("button", { name: Selectors.weiterButton }).click();
+  }
+
+  // A widget that never loaded (slow network) is not a rejection.
+  private async turnstileError(): Promise<Error> {
+    return new Error((await this.turnstile.isPresent()) ? TURNSTILE_REJECTED_MESSAGE : TURNSTILE_MISSING_MESSAGE);
   }
 
   private async waitForPasswordStep(emailOrId: string): Promise<void> {
