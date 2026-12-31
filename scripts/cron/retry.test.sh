@@ -7,7 +7,8 @@ FAIL=0
 check() { [ "$2" = "$3" ] && echo "ok   $1" || { echo "FAIL $1: expected '$3', got '$2'"; FAIL=1; }; }
 
 # scenario <name> <plan> [<setup>]: plan = one line per attempt, "<exit code> <number of activated coupons> [<skipped id>...]";
-# setup runs inside the wrapper state dir before the wrapper starts. BOT_HTTP sets the HTTP code of the fake Telegram API.
+# an exit code "R" is a
+# Cloudflare rejection. setup runs inside the wrapper state dir before the wrapper starts, with \$PROFILE set. BOT_HTTP sets the HTTP code of the fake Telegram API.
 scenario() {
   T=$(mktemp -d)
   mkdir -p "$T/bin" "$T/home" "$T/project"
@@ -22,8 +23,11 @@ rc=\$1; shift 2
 for id; do echo "Coupon übersprungen: \$id — locator.click: Timeout 10000ms exceeded." >&2; done
 [ -n "\$UNATTENDED" ] || echo "Error: UNATTENDED not set"
 rm -rf test-results
-[ \$rc -ne 0 ] && mkdir -p test-results/run && echo "shot \$n" > test-results/run/failure.png
-[ \$rc -ne 0 ] && echo "Error: Timeout waiting for password step (attempt \$n)"
+[ \$rc != 0 ] && mkdir -p test-results/run && echo "shot \$n" > test-results/run/failure.png
+# Same shape as Playwright's output: message, source excerpt, path to the error context.
+error="Timeout waiting for password step (attempt \$n)"
+[ \$rc = R ] && { rc=1; error="Cloudflare Turnstile konnte nicht gelöst werden — die Session wurde von Cloudflare als Bot eingestuft."; }
+[ \$rc -ne 0 ] && printf '    Error: %s\n\n    > 110 |   throw new Error(MESSAGE);\n\n    Error Context: test-results/run/error-context.md\n' "\$error"
 exit \$rc
 EOF
   cat > "$T/bin/curl" <<EOF
@@ -33,6 +37,8 @@ printf '{}\n${BOT_HTTP:-200}'
 EOF
   chmod +x "$T/bin/xvfb-run" "$T/bin/curl"
   SD="$T/home/.local/state/payback-activate"
+  PROFILE="$T/home/.payback-coupons-activator/chrome-profile"
+  mkdir -p "$PROFILE" && touch -d '-2 hours' "$PROFILE"
   [ -n "$3" ] && { mkdir -p "$SD" && (cd "$SD" && eval "$3"); }
   HOME="$T/home" PROJECT="$T/project" RETRY_DELAY=0 PATH="$T/bin:$PATH" sh "$WRAPPER"
   RC=$?
@@ -40,6 +46,7 @@ EOF
   MESSAGES=$(cat "$T/messages" 2>/dev/null)
   STATUS=$(cat "$SD/last-run.txt" 2>/dev/null)
   NOTIFIED=$(cat "$SD/skipped-notified.txt" 2>/dev/null)
+  PAUSED=$(cat "$SD/paused.txt" 2>/dev/null)
   FAILURE_LOG=$(cat "$SD/last-failure.txt" 2>/dev/null)
   FAILURE_SHOT=$(cat "$SD/last-failure.png" 2>/dev/null)
   rm -rf "$T"
@@ -59,7 +66,7 @@ scenario "second succeeds" "1 3
 0 5"
 check "retry ok: stops after 2 attempts" "$ATTEMPTS" "2"
 check "retry ok: failed attempt's screenshot survives the retry" "$FAILURE_SHOT" "shot 1"
-check "retry ok: failed attempt's output is kept, run is marked unattended" "$(printf '%s\n' "$FAILURE_LOG" | grep Error)" "Error: Timeout waiting for password step (attempt 1)"
+check "retry ok: failed attempt's output is kept, run is marked unattended" "$(printf '%s\n' "$FAILURE_LOG" | sed -n 's/^ *\(Error: \)/\1/p')" "Error: Timeout waiting for password step (attempt 1)"
 check "retry ok: exit 0" "$RC" "0"
 check "retry ok: success message counts both attempts, no failure message" "$MESSAGES" "8 PAYBACK Coupons wurden aktiviert."
 check "retry ok: status" "${STATUS#* | }" "ok: Versuch 2/4, 8 Coupons aktiviert, Bot-Nachricht HTTP 200"
@@ -122,5 +129,32 @@ scenario "notice not delivered" "0 0 a"
 unset BOT_HTTP
 check "not delivered: exit 1" "$RC" "1"
 check "not delivered: not remembered, next run retries" "$NOTIFIED" ""
+
+PAUSE_MSG='PAYBACK Coupon-Job pausiert: Cloudflare hat den Login abgelehnt.
+Bitte einmal in WSL selbst einloggen und Chrome danach ganz schließen:
+GALLIUM_DRIVER=d3d12 google-chrome --user-data-dir="$HOME/.payback-coupons-activator/chrome-profile" https://www.payback.de/login
+Danach läuft der Job von selbst weiter.'
+
+scenario "rejected" "1 2
+R 0
+0 0"
+check "rejected: no further attempt" "$ATTEMPTS" "2"
+check "rejected: asks for a manual login" "$MESSAGES" "$PAUSE_MSG
+Bis dahin 2 Coupons aktiviert."
+check "rejected: paused" "$PAUSED" "200"
+check "rejected: status" "${STATUS#* | }" "fehler: Versuch 2/4, Exit 1, 2 Coupons aktiviert, pausiert, Bot-Nachricht HTTP 200"
+
+scenario "paused" "0 0" "echo 200 > paused.txt"
+check "paused: no attempt" "$ATTEMPTS" "0"
+check "paused: no second message" "$MESSAGES" ""
+check "paused: status" "${STATUS#* | }" "pausiert: Cloudflare hat den Login abgelehnt, Bot-Nachricht HTTP 200"
+
+scenario "paused, message lost" "0 0" "echo 500 > paused.txt"
+check "message lost: sent again" "$MESSAGES" "$PAUSE_MSG"
+check "message lost: still paused" "$ATTEMPTS $PAUSED" "0 200"
+
+scenario "manual login" "0 1" "echo 200 > paused.txt; touch -d '-1 hour' paused.txt; touch \"\$PROFILE/Cookies\""
+check "manual login: runs again" "$ATTEMPTS" "1"
+check "manual login: pause lifted" "$PAUSED" ""
 
 exit $FAIL

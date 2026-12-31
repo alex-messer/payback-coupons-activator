@@ -65,7 +65,7 @@ ${challengeFrame ? `<iframe src="${FRAME_URL}" width="300" height="65"></iframe>
 
   const handler = (url: URL) => {
     if (url.origin !== BASE) {
-      if (url.href === FRAME_URL) return { body: "<!doctype html><body></body>" };
+      if (url.href === FRAME_URL) return { body: "<!doctype html><body>Challenge</body>" };
       return undefined;
     }
     visited.push(url.pathname);
@@ -194,6 +194,38 @@ test.describe("login", () => {
       new LoginPage(page, undefined, { timings, turnstileTimings: FAST_TURNSTILE }).login("kunde-123", "geheim"),
     ).rejects.toThrow("Cloudflare Turnstile konnte nicht gelöst werden");
     expect(Date.now() - startedAt).toBeLessThan(30_000);
+  });
+
+  test("tells a rejected check apart from a widget that never appeared", async ({ page }) => {
+    const options = { timings: FAST_LOGIN, turnstileTimings: FAST_TURNSTILE };
+    await openLogin(page, { token: "", challengeFrame: true });
+    await page.goto(`${BASE}/login`);
+    await expect(new LoginPage(page, undefined, options).login("kunde-123", "geheim")).rejects.toThrow(
+      "als Bot eingestuft",
+    );
+
+    await page.locator("iframe").evaluate(frame => frame.remove());
+    await expect(new LoginPage(page, undefined, options).login("kunde-123", "geheim")).rejects.toThrow(
+      "nicht auf der Seite erschienen",
+    );
+  });
+
+  test("throws when the check is rejected on the password step of an unattended run", async ({ page }) => {
+    await openLogin(page, { token: VALID_TOKEN, challengeFrame: true });
+    await page.goto(`${BASE}/login`);
+    // The token is used up by the first step.
+    await page.locator("#weiter").evaluate(button =>
+      button.addEventListener("click", () => {
+        document.querySelector("input[name='botProtectionResponse']")?.setAttribute("value", "");
+      }),
+    );
+
+    await expect(
+      new LoginPage(page, undefined, { timings: FAST_LOGIN, turnstileTimings: FAST_TURNSTILE }).login(
+        "kunde-123",
+        "geheim",
+      ),
+    ).rejects.toThrow("als Bot eingestuft");
   });
 
   test("throws a timeout when the login never leaves the login page", async ({ page }) => {
