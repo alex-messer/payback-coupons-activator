@@ -19,6 +19,8 @@ export const test = base.extend<{ context: BrowserContext }>({
       channel: "chrome",
       headless: false,
       viewport: null,
+      // Patchright passes --no-sandbox by default. The sandbox keeps a malicious ad frame away from the user's files.
+      chromiumSandbox: true,
     });
 
     try {
