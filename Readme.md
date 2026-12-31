@@ -19,11 +19,13 @@ The browser is driven by [`patchright`](https://www.npmjs.com/package/patchright
 
 ### Preparing
 
-Copy `.env` to `.env.local` and replace the variables with your own data.
+Copy `.env` to `.env.local` and replace the variables with your own data. The file holds your password, so the command makes it readable only for you.
 
 ```bash
-cp .env .env.local
+install -m 600 .env .env.local
 ```
+
+If you already have a `.env.local`, run `chmod 600 .env.local` once.
 
 ```bash
 mode="production"
