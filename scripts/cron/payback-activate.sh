@@ -38,7 +38,8 @@ read_env() { grep "^$1=" "$PROJECT/.env.local" | cut -d= -f2- | tr -d '"'; }
 # send_telegram <chat_id> <text> -> echo HTTP code, bei Fehler mit Telegram-description: "400 (Bad Request: ...)"
 send_telegram() {
   TOKEN=$(read_env TELEGRAM_BOT_TOKEN)
-  R=$(curl -s -w '\n%{http_code}' -X POST "https://api.telegram.org/bot${TOKEN}/sendMessage" \
+  # Die URL enthaelt das Token und kommt ueber stdin: Argumente eines Prozesses sind fuer andere Nutzer sichtbar.
+  R=$(printf 'url = "https://api.telegram.org/bot%s/sendMessage"\n' "$TOKEN" | curl -s -w '\n%{http_code}' -X POST -K - \
     --data-urlencode "chat_id=$1" --data-urlencode "text=$2")
   CODE=$(printf '%s\n' "$R" | tail -n1)
   [ "$CODE" = "200" ] && { echo 200; return; }
