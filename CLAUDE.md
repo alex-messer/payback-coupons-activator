@@ -10,7 +10,7 @@ PayBack's login is now gated by Cloudflare Turnstile (sitekey `0x4AAAAAAB-_3aTRu
 
 ## Commands
 
-Runs require credentials in `.env.local` (copy from `.env`). Both files are loaded via `node --env-file=`. The `mode` env var (`production` | anything else) only toggles `forbidOnly` in `playwright.config.ts`; the browser itself always runs headful (see Gotchas) and `retries` is fixed at 0 regardless of `mode`.
+Runs require credentials in `.env.local` (create with `install -m 600 .env .env.local`, so other local users cannot read it). Both files are loaded via `node --env-file=`. The `mode` env var (`production` | anything else) only toggles `forbidOnly` in `playwright.config.ts`; the browser itself always runs headful (see Gotchas) and `retries` is fixed at 0 regardless of `mode`.
 
 ```sh
 npm run activatePaybackCoupons          # Main run (browser is always visible, see Commands note above)
