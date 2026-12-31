@@ -132,7 +132,7 @@ check "not delivered: not remembered, next run retries" "$NOTIFIED" ""
 
 PAUSE_MSG='PAYBACK Coupon-Job pausiert: Cloudflare hat den Login abgelehnt.
 Bitte einmal in WSL selbst einloggen und Chrome danach ganz schließen:
-google-chrome --user-data-dir="$HOME/.payback-coupons-activator/chrome-profile" https://www.payback.de/login
+GALLIUM_DRIVER=d3d12 google-chrome --user-data-dir="$HOME/.payback-coupons-activator/chrome-profile" https://www.payback.de/login
 Danach läuft der Job von selbst weiter.'
 
 scenario "rejected" "1 2
