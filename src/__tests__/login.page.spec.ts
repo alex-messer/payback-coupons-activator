@@ -10,6 +10,7 @@ const VALID_TOKEN = "T".repeat(30);
 const FAST_LOGIN: Partial<LoginTimings> = {
   captchaTimeoutMs: 1_000,
   loginTimeoutMs: 1_000,
+  manualLoginTimeoutMs: 5_000,
   postCaptchaDelayMs: 0,
   reloadCheckIntervalMs: 50,
   postSolveSettleMs: 300,
@@ -118,6 +119,35 @@ test.describe("navigate and cookie consent", () => {
     await expect(
       new LoginPage(page, undefined, { timings: FAST_LOGIN }).dismissCookieConsent(),
     ).resolves.toBeUndefined();
+  });
+});
+
+test.describe("manual login", () => {
+  test("waits for the user to log in and touches nothing on the page", async ({ page }) => {
+    await openLogin(page, { challengeFrame: true });
+    let done = false;
+    const waiting = new LoginPage(page, undefined, { timings: FAST_LOGIN })
+      .waitForManualLogin()
+      .then(() => (done = true));
+
+    await page.waitForURL(`${BASE}/login`);
+    await page.waitForTimeout(500);
+    expect(done).toBe(false);
+    await expect(page.locator("#email")).toHaveValue("");
+    await expect(page.locator("#password-step")).toBeHidden();
+
+    // Stands in for the user finishing the login in the browser window.
+    await page.evaluate(() => void (location.href = "/konto"));
+    await waiting;
+    expect(new URL(page.url()).pathname).toBe("/konto");
+  });
+
+  test("fails when nobody logs in", async ({ page }) => {
+    await openLogin(page);
+
+    await expect(
+      new LoginPage(page, undefined, { timings: { ...FAST_LOGIN, manualLoginTimeoutMs: 300 } }).waitForManualLogin(),
+    ).rejects.toThrow("Timeout 300ms");
   });
 });
 

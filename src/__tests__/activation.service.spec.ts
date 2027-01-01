@@ -44,6 +44,14 @@ test.afterEach(async () => {
   await rm(dir, { recursive: true, force: true });
 });
 
+test("without a batch limit all coupons are activated in one process", async () => {
+  const couponPage = fakeCouponPage({ available: 250 });
+
+  await runActivation({ login: async () => {}, couponPage, batchLimit: Number.POSITIVE_INFINITY, stateFile });
+
+  expect(await readRunState(stateFile)).toEqual({ status: "done", total: 250 });
+});
+
 test("a full batch returns with restart status and the batch limit passed through", async () => {
   const couponPage = fakeCouponPage({ available: 250 });
   let loggedIn = false;
