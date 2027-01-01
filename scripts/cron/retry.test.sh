@@ -132,16 +132,16 @@ unset BOT_HTTP
 check "not delivered: exit 1" "$RC" "1"
 check "not delivered: not remembered, next run retries" "$NOTIFIED" ""
 
-PAUSE_MSG='PAYBACK Coupon-Job pausiert: Cloudflare hat den Login abgelehnt.
-Bitte einmal in WSL selbst einloggen und Chrome danach ganz schließen:
-GALLIUM_DRIVER=d3d12 google-chrome --user-data-dir="$HOME/.payback-coupons-activator/chrome-profile" https://www.payback.de/login
-Danach läuft der Job von selbst weiter.'
+PAUSE_MSG='PAYBACK Coupon-Job pausiert: Cloudflare hat den automatischen Login abgelehnt.
+So aktivierst du die Coupons trotzdem: diesen Befehl in WSL starten, im Chrome-Fenster selbst einloggen und es offen lassen, bis es sich schließt:
+cd /mnt/c/www/payback-coupons-activator && npm run activatePaybackCoupons:manual
+Danach versucht es der Job einmal wieder automatisch.'
 
 scenario "rejected" "1 2
 R 0
 0 0"
 check "rejected: no further attempt" "$ATTEMPTS" "2"
-check "rejected: asks for a manual login" "$MESSAGES" "$PAUSE_MSG
+check "rejected: asks for a run with manual login" "$MESSAGES" "$PAUSE_MSG
 Bis dahin 2 Coupons aktiviert."
 check "rejected: paused" "$PAUSED" "200"
 check "rejected: status" "${STATUS#* | }" "fehler: Versuch 2/4, Exit 1, 2 Coupons aktiviert, pausiert, Bot-Nachricht HTTP 200"

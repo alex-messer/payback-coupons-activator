@@ -5,7 +5,7 @@
 #   und erst wenn alle Versuche fehlschlagen eine Fehlermeldung. Uebersprungene (nicht aktivierbare) Coupons werden
 #   einmal gemeldet, nicht bei jedem stuendlichen Lauf erneut (gemeldete IDs: skipped-notified.txt neben last-run.txt).
 # - Lehnt Cloudflare den Login ab, gibt es keine Wiederholung. Der Job pausiert (paused.txt neben last-run.txt) und
-#   bittet einmal per Telegram um einen Login von Hand. Sobald das Chrome-Profil danach benutzt wurde, laeuft er weiter.
+#   bittet einmal per Telegram um einen Lauf mit Login von Hand. Sobald das Chrome-Profil danach benutzt wurde, laeuft er weiter.
 # - Status jedes Laufs in ~/.local/state/payback-activate/last-run.txt
 # - Ausgabe und Screenshot des letzten fehlgeschlagenen Versuchs: last-failure.txt und last-failure.png daneben.
 # - Holt vor dem Lauf neue Commits von origin/main (nur Fast-Forward), Ergebnis in last-update.txt daneben.
@@ -107,11 +107,11 @@ CHAT_ID=$(read_env TELEGRAM_CHAT_ID)
 # Pause nach einer Ablehnung durch Cloudflare. PAUSED enthaelt den HTTP-Code der Telegram-Nachricht dazu.
 PAUSED="$STATE_DIR/paused.txt"
 PROFILE="$HOME/.payback-coupons-activator/chrome-profile"
-# GALLIUM_DRIVER=d3d12: Ohne echte Grafikkarte hat Chrome in WSL kein WebGL, und der Login von Hand wurde abgelehnt.
-PAUSE_MSG="PAYBACK Coupon-Job pausiert: Cloudflare hat den Login abgelehnt.
-Bitte einmal in WSL selbst einloggen und Chrome danach ganz schließen:
-GALLIUM_DRIVER=d3d12 google-chrome --user-data-dir=\"\$HOME/.payback-coupons-activator/chrome-profile\" https://www.payback.de/login
-Danach läuft der Job von selbst weiter."
+# Nur in WSL einloggen und Chrome schliessen hilft nicht: PAYBACK vergisst den Login beim Schliessen.
+PAUSE_MSG="PAYBACK Coupon-Job pausiert: Cloudflare hat den automatischen Login abgelehnt.
+So aktivierst du die Coupons trotzdem: diesen Befehl in WSL starten, im Chrome-Fenster selbst einloggen und es offen lassen, bis es sich schließt:
+cd /mnt/c/www/payback-coupons-activator && npm run activatePaybackCoupons:manual
+Danach versucht es der Job einmal wieder automatisch."
 if [ -e "$PAUSED" ]; then
   # Ein geloeschtes oder seit der Pause benutztes Profil hebt die Pause auf.
   if [ -d "$PROFILE" ] && [ -z "$(find "$PROFILE" -newer "$PAUSED" 2>/dev/null | head -n1)" ]; then
