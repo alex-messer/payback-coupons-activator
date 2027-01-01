@@ -7,6 +7,7 @@ const LOGIN_PATH = "/login";
 export type LoginTimings = {
   captchaTimeoutMs: number;
   loginTimeoutMs: number;
+  manualLoginTimeoutMs: number;
   postCaptchaDelayMs: number;
   reloadCheckIntervalMs: number;
   postSolveSettleMs: number;
@@ -17,6 +18,7 @@ export type LoginTimings = {
 export const DEFAULT_LOGIN_TIMINGS: LoginTimings = {
   captchaTimeoutMs: 2 * 60 * 1_000,
   loginTimeoutMs: 5 * 60 * 1_000,
+  manualLoginTimeoutMs: 15 * 60 * 1_000,
   postCaptchaDelayMs: 2_000,
   reloadCheckIntervalMs: 1_000,
   postSolveSettleMs: 10_000,
@@ -99,6 +101,19 @@ export class LoginPage {
     await this.page.getByRole("button", { name: Selectors.einloggenButton }).click(); // Enter does not submit here
 
     await this.waitForLoginComplete();
+  }
+
+  // The user does the whole login in the browser window, including the Cloudflare check. Nothing is typed or clicked here.
+  async waitForManualLogin(): Promise<void> {
+    await this.page.goto(`${this.baseUrl}${LOGIN_PATH}`);
+    if (this.isOnLoginPath()) {
+      console.log("Bitte jetzt im geöffneten Chrome-Fenster bei PAYBACK einloggen. Danach geht es von selbst weiter.");
+      await this.page.waitForURL(url => !url.pathname.startsWith(LOGIN_PATH), {
+        timeout: this.timings.manualLoginTimeoutMs,
+        waitUntil: "commit",
+      });
+    }
+    console.log("Eingeloggt. Die Coupons werden aktiviert, bitte das Fenster offen lassen.");
   }
 
   // Fills but doesn't submit — PayBack mounts Turnstile only after Enter (see solveTurnstileAndSubmit).

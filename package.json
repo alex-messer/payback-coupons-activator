@@ -26,6 +26,7 @@
   "main": "src/index.spec.ts",
   "scripts": {
     "activatePaybackCoupons": "node --env-file=.env --env-file=.env.local scripts/run-activation.mjs",
+    "activatePaybackCoupons:manual": "MANUAL_LOGIN=1 GALLIUM_DRIVER=d3d12 npm run activatePaybackCoupons",
     "activatePaybackCoupons:debug": "node --env-file=.env --env-file=.env.local node_modules/@playwright/test/cli.js test src/index.spec.ts --debug",
     "smoke": "node --env-file=.env node_modules/@playwright/test/cli.js test src/__smoke__",
     "smoke:headed": "node --env-file=.env node_modules/@playwright/test/cli.js test src/__smoke__ --headed",
